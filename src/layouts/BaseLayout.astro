@@ -8,9 +8,16 @@ interface Props {
 }
 
 const {
-  title = "Propuestas Legislativas · Parlamento Joven Guía y Scout Costa Rica 2026",
+  title = "Propuestas Legislativas | Parlamento Joven Guía y Scout Costa Rica 2026",
   description = "Repositorio de consulta y análisis de las propuestas legislativas del Parlamento Joven Guía y Scout Costa Rica 2026.",
 } = Astro.props;
+
+const siteUrl = Astro.site ?? Astro.url;
+const pageUrl = new URL(
+  `${import.meta.env.BASE_URL.replace(/\/$/, "")}/`,
+  siteUrl,
+);
+const ogImageUrl = new URL("thumbnail.png", pageUrl).href;
 ---
 
 <!doctype html>
@@ -21,6 +28,20 @@ const {
     <meta name="generator" content={Astro.generator} />
     <title>{title}</title>
     <meta name="description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta
+      property="og:site_name"
+      content="Parlamento Joven Guía y Scout Costa Rica 2026"
+    />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={pageUrl.href} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:type" content="image/png" />
+    <meta
+      property="og:image:alt"
+      content="Miniatura de Propuestas Legislativas 2026"
+    />
 
     <!-- Tipografías: Montserrat (títulos) y Nunito (texto) -->
     <link rel="preconnect" href="https://fonts.googleapis.com" />

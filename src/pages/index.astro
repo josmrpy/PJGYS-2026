@@ -7,6 +7,8 @@ import ResultadoVotacion from "../components/ResultadoVotacion.astro";
 import Buscador from "../components/Buscador.astro";
 import SelloFraccion from "../components/SelloFraccion.astro";
 import Footer from "../components/Footer.astro";
+import VisorPDF from "../components/VisorPDF.astro";
+import { publicUrl } from "../utils/url.js";
 ---
 
 <BaseLayout>
@@ -22,6 +24,9 @@ import Footer from "../components/Footer.astro";
   <!-- Listado de propuestas: las tarjetas se generan desde src/scripts/main.js -->
   <main id="propuestas" class="seccion-propuestas">
     <div class="grid-propuestas" id="grid-propuestas"></div>
+    <div id="visor-pdf-template" hidden>
+      <VisorPDF url={publicUrl("docs/propuesta01.pdf")} />
+    </div>
     <p id="sin-resultados" class="sin-resultados" hidden>
       No se encontraron propuestas con ese título.
     </p>

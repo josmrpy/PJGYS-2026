@@ -1,0 +1,377 @@
+---
+interface Props {
+  url: string;
+}
+
+const { url } = Astro.props;
+---
+
+<section class="visor-pdf" data-pdf-viewer data-pdf-url={url}>
+  <div class="visor-pdf-controles" aria-label="Controles del documento PDF">
+    <nav class="visor-pdf-navegacion" aria-label="Navegación de páginas">
+      <button class="visor-pdf-boton" type="button" data-pdf-anterior disabled>
+        Anterior
+      </button>
+      <span
+        class="visor-pdf-pagina"
+        data-pdf-pagina
+        aria-live="polite"
+        hidden
+      ></span>
+      <button class="visor-pdf-boton" type="button" data-pdf-siguiente disabled>
+        Siguiente
+      </button>
+    </nav>
+    <div class="visor-pdf-zoom" role="group" aria-label="Controles de zoom">
+      <button
+        class="visor-pdf-boton"
+        type="button"
+        data-pdf-zoom-menos
+        aria-label="Alejar"
+        disabled
+      >
+        -
+      </button>
+      <output class="visor-pdf-zoom-valor" data-pdf-zoom-valor>
+        100%
+      </output>
+      <button
+        class="visor-pdf-boton"
+        type="button"
+        data-pdf-zoom-mas
+        aria-label="Acercar"
+        disabled
+      >
+        +
+      </button>
+      <button class="visor-pdf-boton" type="button" data-pdf-ajustar disabled>
+        Ajustar
+      </button>
+    </div>
+  </div>
+  <div class="visor-pdf-lienzo">
+    <canvas aria-label="Página del documento PDF"></canvas>
+  </div>
+  <p class="visor-pdf-estado" data-pdf-estado role="status" aria-live="polite">
+    Cargando documento…
+  </p>
+</section>
+
+<script>
+  import * as pdfjsLib from "pdfjs-dist";
+  import pdfWorker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
+  pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorker;
+
+  function inicializarVisor(contenedor: HTMLElement) {
+    if (contenedor.closest("[hidden]")) return;
+    if (contenedor.dataset.inicializado === "true") return;
+    contenedor.dataset.inicializado = "true";
+
+    const url = contenedor.dataset.pdfUrl;
+    const lienzo = contenedor.querySelector("canvas");
+    const areaLienzo =
+      contenedor.querySelector<HTMLElement>(".visor-pdf-lienzo");
+    const estado = contenedor.querySelector<HTMLElement>("[data-pdf-estado]");
+    const indicador =
+      contenedor.querySelector<HTMLElement>("[data-pdf-pagina]");
+    const botonAnterior = contenedor.querySelector<HTMLButtonElement>(
+      "[data-pdf-anterior]",
+    );
+    const botonSiguiente = contenedor.querySelector<HTMLButtonElement>(
+      "[data-pdf-siguiente]",
+    );
+    const botonZoomMenos = contenedor.querySelector<HTMLButtonElement>(
+      "[data-pdf-zoom-menos]",
+    );
+    const botonZoomMas = contenedor.querySelector<HTMLButtonElement>(
+      "[data-pdf-zoom-mas]",
+    );
+    const botonAjustar =
+      contenedor.querySelector<HTMLButtonElement>("[data-pdf-ajustar]");
+    const indicadorZoom = contenedor.querySelector<HTMLOutputElement>(
+      "[data-pdf-zoom-valor]",
+    );
+
+    if (
+      !url ||
+      !lienzo ||
+      !areaLienzo ||
+      !estado ||
+      !indicador ||
+      !botonAnterior ||
+      !botonSiguiente ||
+      !botonZoomMenos ||
+      !botonZoomMas ||
+      !botonAjustar ||
+      !indicadorZoom
+    ) {
+      throw new Error("La estructura del visor PDF está incompleta.");
+    }
+
+    const contexto = lienzo.getContext("2d");
+    if (!contexto) {
+      estado.textContent = "Este navegador no puede mostrar el documento.";
+      return;
+    }
+
+    let documento: pdfjsLib.PDFDocumentProxy;
+    let paginaActual = 1;
+    let paginaPendiente: number | null = null;
+    let tareaRenderizado: pdfjsLib.RenderTask | null = null;
+    let renderizando = false;
+    let zoom = 1;
+    const zoomMinimo = 0.5;
+    const zoomMaximo = 3;
+    const incrementoZoom = 0.25;
+
+    const actualizarControles = () => {
+      indicador.textContent = `Página ${paginaActual} de ${documento.numPages}`;
+      indicador.hidden = false;
+      botonAnterior.disabled = paginaActual <= 1;
+      botonSiguiente.disabled = paginaActual >= documento.numPages;
+      indicadorZoom.value = `${Math.round(zoom * 100)}%`;
+      botonZoomMenos.disabled = zoom <= zoomMinimo;
+      botonZoomMas.disabled = zoom >= zoomMaximo;
+      botonAjustar.disabled = zoom === 1;
+    };
+
+    const mostrarError = (error: unknown) => {
+      console.error("No se pudo renderizar el documento PDF.", error);
+      estado.textContent = "No se pudo cargar esta página del documento.";
+      estado.hidden = false;
+    };
+
+    const renderizarPendiente = async () => {
+      if (renderizando) return;
+      renderizando = true;
+
+      try {
+        while (paginaPendiente !== null) {
+          const numeroPagina = paginaPendiente;
+          paginaPendiente = null;
+
+          try {
+            const pagina = await documento.getPage(numeroPagina);
+            if (paginaPendiente !== null) continue;
+
+            const escalaBase = pagina.getViewport({ scale: 1 });
+            const anchoDisponible = areaLienzo.clientWidth;
+            const escalaAjustada =
+              anchoDisponible > 0
+                ? Math.min(1, anchoDisponible / escalaBase.width)
+                : 1;
+            const viewport = pagina.getViewport({
+              scale: escalaAjustada * zoom,
+            });
+            const pixelRatio = window.devicePixelRatio || 1;
+
+            lienzo.width = Math.floor(viewport.width * pixelRatio);
+            lienzo.height = Math.floor(viewport.height * pixelRatio);
+            lienzo.style.width = `${viewport.width}px`;
+            lienzo.style.height = `${viewport.height}px`;
+            contenedor.dispatchEvent(
+              new Event("visorpdf:resize", { bubbles: true }),
+            );
+
+            const tarea = pagina.render({
+              canvas: lienzo,
+              canvasContext: contexto,
+              viewport,
+              transform: [pixelRatio, 0, 0, pixelRatio, 0, 0],
+            });
+            tareaRenderizado = tarea;
+            await tarea.promise;
+          } catch (error) {
+            if (
+              !(error instanceof Error) ||
+              error.name !== "RenderingCancelledException"
+            ) {
+              mostrarError(error);
+            }
+          } finally {
+            tareaRenderizado = null;
+          }
+        }
+      } finally {
+        renderizando = false;
+        if (paginaPendiente !== null) void renderizarPendiente();
+      }
+    };
+
+    const solicitarRenderizado = (numeroPagina: number) => {
+      paginaPendiente = numeroPagina;
+      if (tareaRenderizado) tareaRenderizado.cancel();
+      void renderizarPendiente();
+    };
+
+    const cambiarPagina = (desplazamiento: number) => {
+      paginaActual = Math.min(
+        documento.numPages,
+        Math.max(1, paginaActual + desplazamiento),
+      );
+      areaLienzo.scrollTo({ top: 0, left: 0 });
+      actualizarControles();
+      solicitarRenderizado(paginaActual);
+    };
+
+    const cambiarZoom = (desplazamiento: number) => {
+      zoom = Math.min(zoomMaximo, Math.max(zoomMinimo, zoom + desplazamiento));
+      actualizarControles();
+      solicitarRenderizado(paginaActual);
+    };
+
+    botonAnterior.addEventListener("click", () => cambiarPagina(-1));
+    botonSiguiente.addEventListener("click", () => cambiarPagina(1));
+    botonZoomMenos.addEventListener("click", () =>
+      cambiarZoom(-incrementoZoom),
+    );
+    botonZoomMas.addEventListener("click", () => cambiarZoom(incrementoZoom));
+    botonAjustar.addEventListener("click", () => {
+      zoom = 1;
+      areaLienzo.scrollTo({ top: 0, left: 0 });
+      actualizarControles();
+      solicitarRenderizado(paginaActual);
+    });
+
+    const cargarDocumento = async () => {
+      try {
+        documento = await pdfjsLib.getDocument({ url }).promise;
+        actualizarControles();
+        estado.hidden = true;
+        solicitarRenderizado(paginaActual);
+
+        const observador = new ResizeObserver(() => {
+          solicitarRenderizado(paginaActual);
+        });
+        observador.observe(areaLienzo);
+      } catch (error) {
+        console.error("No se pudo cargar el documento PDF.", error);
+        estado.textContent = "No se pudo cargar este documento PDF.";
+        estado.hidden = false;
+      }
+    };
+
+    void cargarDocumento();
+  }
+
+  const montarVisores = () => {
+    document
+      .querySelectorAll<HTMLElement>("[data-pdf-viewer]")
+      .forEach(inicializarVisor);
+  };
+
+  const observadorMontaje = new MutationObserver((mutaciones) => {
+    mutaciones.forEach((mutacion) => {
+      mutacion.addedNodes.forEach((nodo) => {
+        if (!(nodo instanceof HTMLElement)) return;
+        if (nodo.matches("[data-pdf-viewer]")) inicializarVisor(nodo);
+        nodo
+          .querySelectorAll<HTMLElement>("[data-pdf-viewer]")
+          .forEach(inicializarVisor);
+      });
+    });
+  });
+
+  observadorMontaje.observe(document.body, { childList: true, subtree: true });
+  document.addEventListener("visorpdf:mount", montarVisores);
+  montarVisores();
+</script>
+
+<style>
+  .visor-pdf {
+    width: 100%;
+  }
+
+  .visor-pdf-controles {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--borde);
+    background: var(--blanco);
+  }
+
+  .visor-pdf-navegacion,
+  .visor-pdf-zoom {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .visor-pdf-boton {
+    padding: 8px 14px;
+    border: 1px solid var(--borde);
+    border-radius: var(--radio-s);
+    background: var(--fondo-alterno);
+    color: var(--texto-principal);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  .visor-pdf-boton:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+
+  .visor-pdf-pagina {
+    color: var(--texto-secundario);
+    font-size: 0.9rem;
+    text-align: center;
+  }
+
+  .visor-pdf-zoom-valor {
+    min-width: 46px;
+    color: var(--texto-secundario);
+    font-size: 0.9rem;
+    text-align: center;
+  }
+
+  .visor-pdf-lienzo {
+    width: 100%;
+    min-height: 500px;
+    max-height: 80vh;
+    overflow: auto;
+    overscroll-behavior: contain;
+    touch-action: pan-x pan-y;
+    background: var(--blanco);
+  }
+
+  .visor-pdf-lienzo canvas {
+    display: block;
+    max-width: none;
+    height: auto;
+    margin: 0 auto;
+  }
+
+  .visor-pdf-estado {
+    padding: 16px;
+    color: var(--texto-secundario);
+    text-align: center;
+  }
+
+  @media (max-width: 560px) {
+    .visor-pdf-lienzo {
+      min-height: 240px;
+      max-height: 60vh;
+    }
+
+    .visor-pdf-controles {
+      justify-content: center;
+      gap: 10px;
+      padding: 10px;
+    }
+
+    .visor-pdf-navegacion,
+    .visor-pdf-zoom {
+      justify-content: center;
+      width: 100%;
+    }
+
+    .visor-pdf-boton {
+      padding: 7px 10px;
+    }
+  }
+</style>

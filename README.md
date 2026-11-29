@@ -1,4 +1,4 @@
-# Propuestas Legislativas · Parlamento Joven Guía y Scout Costa Rica 2026
+# Propuestas Legislativas | Parlamento Joven Guía y Scout Costa Rica 2026
 
 Repositorio del sitio web creado para la consulta, organización y seguimiento de las propuestas legislativas presentadas durante el Parlamento Joven Guía y Scout Costa Rica 2026.
 
@@ -8,13 +8,13 @@ Este sitio funciona como un espacio centralizado para reunir las propuestas de l
 
 La página incluye:
 
-* listado organizado de propuestas legislativas
-* información de autores y grupos de origen
-* resúmenes de cada iniciativa
-* acceso a documentos de referencia
-* visor integrado de documentos
-* buscador de propuestas
-* sistema de seguimiento de progreso guardado localmente en el navegador
+- listado organizado de propuestas legislativas
+- información de autores y grupos de origen
+- resúmenes de cada iniciativa
+- acceso a documentos de referencia
+- visor integrado de documentos
+- buscador de propuestas
+- sistema de seguimiento de progreso guardado localmente en el navegador
 
 ## Estructura
 
@@ -24,7 +24,7 @@ Proyecto hecho con [Astro](https://astro.build) (salida estática, CSS y JavaScr
 src/
   pages/index.astro          Página que compone todas las secciones
   layouts/BaseLayout.astro   <head>, tipografías y script principal
-  components/                Topbar, Hero, ResultadoVotacion, Buscador, SelloFraccion, Footer...
+  components/                Secciones y visor PDF personalizado con pdfjs-dist
   data/propuestas.js         Datos de las propuestas (arreglo `propuestas`)
   scripts/main.js            Lógica: tarjetas, buscador, visor y progreso guardado
   styles/global.css          Diseño visual y estilos responsive
@@ -33,9 +33,10 @@ src/
 public/
   favicon.ico
   docs/                      propuesta01.pdf ... propuesta11.pdf (la 02 es .mp4)
-  pdfjs/                     PDF.js local (pdfjs/web/viewer.html, pdfjs/build/...)
 .github/workflows/deploy.yml Compila con Astro y publica en GitHub Pages
 ```
+
+El visor PDF carga PDF.js desde `pdfjs-dist` y renderiza los documentos en un canvas.
 
 ## Propósito
 

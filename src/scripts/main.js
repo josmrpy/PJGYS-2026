@@ -1,7 +1,7 @@
-/* Parlamento Joven Guía y Scout Costa Rica 2026 — lógica del sitio
-   (los datos están en src/data/propuestas.js) · 2 config/estado · 3 progreso guardado
-   4 visor de documentos · 5 construcción de tarjetas
-   6 abrir/cerrar/navegar · 7 eventos · 8 arranque */
+/* Parlamento Joven Guía y Scout Costa Rica 2026: lógica del sitio
+   Datos en src/data/propuestas.js. Secciones: 2 config/estado, 3 progreso guardado,
+   4 visor de documentos, 5 construcción de tarjetas, 6 navegación,
+   7 eventos y 8 arranque. */
 
 import { propuestas } from "../data/propuestas.js";
 import { publicUrl } from "../utils/url.js";
@@ -44,15 +44,6 @@ function esVideoRuta(ruta) {
   return typeof ruta === "string" && ruta.match(/\.(mp4|webm|ogg)$/i);
 }
 
-function crearRutaVisorPDF(origen) {
-  const archivo = new URL(publicUrl(origen), window.location.origin).href;
-  const visor = new URL(
-    publicUrl("pdfjs/web/viewer.html"),
-    window.location.origin,
-  ).href;
-  return `${visor}?file=${encodeURIComponent(archivo)}`;
-}
-
 function cargarVisor(tarjeta) {
   const visorContenedor = tarjeta.querySelector(".detalle-visor");
   if (!visorContenedor || visorContenedor.dataset.cargado === "true") return;
@@ -66,12 +57,16 @@ function cargarVisor(tarjeta) {
   visorContenedor.dataset.cargado = "true";
 
   if (esPdfRuta(recurso)) {
-    const iframe = document.createElement("iframe");
-    iframe.src = crearRutaVisorPDF(recurso);
-    iframe.title = `Visor PDF de la propuesta ${String(propuesta.id).padStart(2, "0")}`;
-    iframe.loading = "lazy";
-    visorContenido.innerHTML = "";
-    visorContenido.appendChild(iframe);
+    const plantilla = document.querySelector(
+      "#visor-pdf-template > .visor-pdf",
+    );
+    const visor = plantilla?.cloneNode(true);
+    if (!(visor instanceof HTMLElement)) {
+      throw new Error("No se encontró la plantilla del visor PDF.");
+    }
+    visor.dataset.pdfUrl = publicUrl(recurso);
+    visorContenido.replaceChildren(visor);
+    document.dispatchEvent(new Event("visorpdf:mount"));
   } else if (esVideoRuta(recurso)) {
     const video = document.createElement("video");
     video.controls = true;
@@ -81,12 +76,13 @@ function cargarVisor(tarjeta) {
     visorContenido.innerHTML = "";
     visorContenido.appendChild(video);
   } else {
-    const iframe = document.createElement("iframe");
-    iframe.src = publicUrl(recurso);
-    iframe.title = `Documento de la propuesta ${String(propuesta.id).padStart(2, "0")}`;
-    iframe.loading = "lazy";
-    visorContenido.innerHTML = "";
-    visorContenido.appendChild(iframe);
+    const enlace = document.createElement("a");
+    enlace.className = "boton boton-outline";
+    enlace.href = publicUrl(recurso);
+    enlace.target = "_blank";
+    enlace.rel = "noopener noreferrer";
+    enlace.textContent = "Abrir el documento";
+    visorContenido.replaceChildren(enlace);
   }
 }
 
@@ -126,8 +122,8 @@ function crearTarjeta(propuesta, indice) {
         </span>
       </span>
       <span class="tarjeta-info">
-        <span class="tarjeta-titulo">Propuesta ${numero} · ${escapeHTML(propuesta.titulo)}</span>
-        <span class="tarjeta-meta">${escapeHTML(propuesta.autor)} · ${escapeHTML(propuesta.grupo)}</span>
+        <span class="tarjeta-titulo">Propuesta ${numero}: ${escapeHTML(propuesta.titulo)}</span>
+        <span class="tarjeta-meta">${escapeHTML(propuesta.autor)} | ${escapeHTML(propuesta.grupo)}</span>
       </span>
       <span class="tarjeta-flecha">
         <span>Ver propuesta</span>
@@ -163,7 +159,7 @@ function crearTarjeta(propuesta, indice) {
         <div class="detalle-visor" data-origen="${escapeAttr(propuesta.pdf)}" data-cargado="false">
           <p class="visor-etiqueta">Documento</p>
           <div class="visor-contenido">
-            <div class="visor-placeholder">Abre la propuesta para cargarla con el visor PDF.js.</div>
+            <div class="visor-placeholder">Abre la propuesta para cargar el visor del documento.</div>
           </div>
         </div>
 
@@ -207,10 +203,16 @@ function renderizar(filtro = "") {
 /* 6. Abrir, cerrar y navegar entre tarjetas. Solo una abierta a la vez. */
 function abrirTarjetaElemento(tarjeta) {
   const boton = tarjeta.querySelector(".tarjeta-cabecera");
-  const panel = tarjeta.querySelector(".tarjeta-panel");
   tarjeta.classList.add("abierta");
   boton.setAttribute("aria-expanded", "true");
-  panel.style.maxHeight = panel.scrollHeight + "px";
+  actualizarAlturaPanel(tarjeta);
+}
+
+function actualizarAlturaPanel(tarjeta) {
+  const panel = tarjeta.querySelector(".tarjeta-panel");
+  if (panel && tarjeta.classList.contains("abierta")) {
+    panel.style.maxHeight = panel.scrollHeight + "px";
+  }
 }
 
 function cerrarTarjetaElemento(tarjeta) {
@@ -272,12 +274,16 @@ function alternarRevisada(indice) {
     ? "Marcada como revisada ✓"
     : "Marcar como revisada";
 
-  const panel = tarjeta.querySelector(".tarjeta-panel");
-  if (tarjeta.classList.contains("abierta"))
-    panel.style.maxHeight = panel.scrollHeight + "px";
+  actualizarAlturaPanel(tarjeta);
 }
 
 /* 7. Eventos */
+grid.addEventListener("visorpdf:resize", (evento) => {
+  if (!(evento.target instanceof HTMLElement)) return;
+  const tarjeta = evento.target.closest(".tarjeta");
+  if (tarjeta) actualizarAlturaPanel(tarjeta);
+});
+
 grid.addEventListener("click", (evento) => {
   const tarjeta = evento.target.closest(".tarjeta");
   if (!tarjeta) return;
